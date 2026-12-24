@@ -18,7 +18,18 @@
 <button id="noGuitar"><i data-icon="guitar"></i>기타 제거</button>
 </div>
 </section>
-<div class="bar"><h2>트랙 믹서</h2><button id="reset"><i data-icon="reset"></i>초기화</button></div>
+<div class="bar">
+<h2>트랙 믹서</h2>
+<button id="reset"><i data-icon="reset"></i>초기화</button>
+<details id="export">
+<summary><i data-icon="download"></i>믹스 WAV<i data-icon="down"></i></summary>
+<div class="options">
+<button id="audible">현재 들리는 트랙 합치기</button>
+<button id="muted">뮤트한 트랙만 합치기</button>
+</div>
+</details>
+</div>
+<div id="notice" role="status"></div>
 <section class="mixer">
 <div class="ruler"><div>트랙</div><div id="ticks"></div></div>
 <div id="rows"></div>

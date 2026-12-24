@@ -1,5 +1,5 @@
 *{box-sizing:border-box}
-:root{color-scheme:dark;--green:#c1f66c;--edge:#303237;--side:310px}
+:root{color-scheme:dark;--green:#c1f66c;--edge:#303237;--side:344px}
 body{background:#101113;color:#f4f5f6;margin:0;font:14px Arial,"Malgun Gothic",sans-serif}
 nav,main{width:min(1180px,92%);margin:auto}
 header{border-bottom:1px solid #26282c}
@@ -28,6 +28,18 @@ h1{font-size:clamp(28px,3.4vw,44px);letter-spacing:-1.6px;margin:5px 0 10px;whit
 .presets button[aria-pressed=true] i{color:inherit}
 h2{font-size:18px;margin:0;letter-spacing:-.6px}
 .bar{margin-bottom:14px}
+#reset{margin-left:auto;margin-right:18px}
+#export{position:relative}
+summary{display:flex;align-items:center;gap:7px;background:var(--green);color:#141715;font-weight:bold;cursor:pointer;border-radius:9px;padding:10px 13px;list-style:none}
+summary::-webkit-details-marker{display:none}
+.options{position:absolute;right:0;top:calc(100% + 6px);z-index:3;padding:5px;border-radius:11px;background:#24272b;border:1px solid #45494e;box-shadow:0 8px 28px #0008}
+.options button{padding:13px;white-space:nowrap;border-radius:7px;justify-content:start;width:100%}
+.options button:hover{background:#353a40}
+button:disabled{opacity:.45;cursor:wait}
+#notice:not(:empty){color:var(--green);font-size:13px;text-align:right;margin-bottom:12px;overflow-wrap:anywhere}
+.strip .download{background:transparent;color:#c4c7cc}
+.strip .download:hover{color:var(--green)}
+.download svg{width:17px;height:17px}
 #reset{font-size:13px;color:#b4b7bf}
 #reset svg{width:16px}
 .mixer{position:relative;border:1px solid var(--edge);border-radius:15px;background:#191b1e;overflow:hidden}
@@ -62,10 +74,11 @@ footer{height:96px;display:grid;grid-template-columns:1fr auto 1fr;padding:0 12p
 .song{flex-wrap:wrap;margin:22px 0;gap:16px}
 .presets{width:100%}.presets button{flex:1;height:40px}
 #art{width:85px}nav{height:58px}
-:root{--side:220px}.strip{padding:0 9px;gap:4px}.strip input{width:48px}.strip b{width:42px}
+:root{--side:255px}.strip{padding:0 9px;gap:4px}.strip input{width:48px}.strip b{width:42px}
 }
 @media(max-width:600px){
-:root{--side:133px}.strip{display:grid;grid-template-columns:22px 1fr 24px 24px;gap:4px;padding:7px}
+:root{--side:166px}.strip{display:grid;grid-template-columns:22px 1fr 24px 24px 24px;gap:4px;padding:7px}
+summary{font-size:12px;padding:9px;gap:4px}#reset{margin-right:10px}
 .strip i{width:22px;height:22px}.strip i svg{width:16px}
 .strip b{margin:0;font-size:12px;width:auto}.strip button{width:24px;height:23px}
 .strip input{grid-column:1/-1;width:95%;margin:auto}.master input{width:48px}
