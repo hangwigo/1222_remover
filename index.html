@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LayerTune · 트랙 믹서</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=upload1">
+<link rel="stylesheet" href="./style.css?v=key1">
 <header><nav>
 <strong><svg viewBox="0 0 40 36"><path d="M3 15v7 M11 8v20 M19 3v30 M27 11v14 M35 15v6" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg>LayerTune</strong>
 <div id="language" role="group" aria-label="언어">
@@ -13,12 +13,22 @@
 </div>
 <div class="library"><i data-icon="folder"></i><span data-key="songs">곡 선택</span><i data-icon="down"></i><select aria-label="곡 선택" id="songs"></select></div>
 </nav></header>
+<dialog id="access" aria-labelledby="accessTitle">
+  <form id="loginForm" method="dialog">
+    <h2 id="accessTitle">LayerTune</h2>
+    <label for="key" data-key="accessKey">개인 인증키</label>
+    <input id="key" type="password" autocomplete="off" required maxlength="128" autofocus>
+    <div role="alert" id="loginError"></div>
+    <button id="login" data-key="login">로그인</button>
+  </form>
+</dialog>
 <main>
 <div class="importBar">
   <button id="upload"><i data-icon="upload"></i><span data-key="upload">음원 업로드</span></button>
   <input hidden type="file" id="file" accept=".wav,.mp3">
   <span data-key="limits">MP3 · WAV · 최대 90 MB / 10분</span>
   <button id="remote" data-key="remote" hidden>원격 연결</button>
+  <button id="logout" data-key="logout" hidden>로그아웃</button>
 </div>
 <div id="uploadStatus" role="status"></div>
 <section class="song">
@@ -71,5 +81,5 @@
 <div id="status" role="status"></div>
 </main>
 <script src="./equalizer.js?v=eq1"></script>
-<script src="./player.js?v=upload1"></script>
+<script src="./player.js?v=key1"></script>
 </html>
