@@ -110,8 +110,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/library":
             return self.data([meta for _, meta in runs])
-        if self.path in ("/", "/style.css", "/player.js"):
-            name = "index.html" if self.path == "/" else self.path[1:]
+        if route in ("/", "/style.css", "/player.js"):
+            name = "index.html" if route == "/" else route[1:]
             mime = {"html": "text/html", "css": "text/css", "js": "text/javascript"}
             return self.data((ROOT / "web" / name).read_bytes(), mime[name.split(".")[-1]])
         if self.path in audio:
