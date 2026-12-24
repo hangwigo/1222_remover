@@ -31,6 +31,9 @@ SESSION_COOKIE = "__Host-layertune"
 SESSION_SECONDS = 12 * 3600
 sessions = {}
 session_lock = threading.Lock()
+login_failures = []
+LOGIN_WINDOW = 300
+KEY_FORMAT = re.compile(rb"(?:[0-9]{8}|[A-Za-z0-9_-]{43})")
 upload_lock = threading.Lock()
 jobs = {}
 
@@ -166,20 +169,33 @@ class Handler(BaseHTTPRequestHandler):
             return expiry > time.monotonic() and host == self.headers.get("Host")
 
     def login(self):
-        if self.headers.get("Content-Length") != "43":
+        length = self.headers.get("Content-Length")
+        if length not in ("8", "43"):
             return self.send_error(401)
         self.connection.settimeout(10)
-        supplied = self.rfile.read(43)
+        supplied = self.rfile.read(int(length))
         expected = KEY_FILE.read_bytes().strip()
-        if len(expected) != 43 or not secrets.compare_digest(supplied, expected):
-            return self.send_error(401)
-        now = time.monotonic()
-        token = secrets.token_urlsafe(32)
+        if not KEY_FORMAT.fullmatch(expected):
+            return self.send_error(503)
+        # One owner, so enforce the limit across all remote addresses.
         with session_lock:
-            for sid in [sid for sid, (expiry, _) in sessions.items() if expiry <= now]:
-                del sessions[sid]
-            sessions.pop(self.session_id(), None)
-            sessions[token] = (now + SESSION_SECONDS, self.headers["Host"])
+            now = time.monotonic()
+            login_failures[:] = [t for t in login_failures if now - t < LOGIN_WINDOW]
+            if len(login_failures) >= 5:
+                error = 429
+            elif not secrets.compare_digest(supplied, expected):
+                login_failures.append(now)
+                error = 401
+            else:
+                error = None
+                login_failures.clear()
+                token = secrets.token_urlsafe(32)
+                for sid in [sid for sid, (expiry, _) in sessions.items() if expiry <= now]:
+                    del sessions[sid]
+                sessions.pop(self.session_id(), None)
+                sessions[token] = (now + SESSION_SECONDS, self.headers["Host"])
+        if error:
+            return self.send_error(error)
         self.set_session(token, SESSION_SECONDS)
 
     def set_session(self, token, age):
@@ -343,7 +359,7 @@ if __name__ == "__main__":
     if not KEY_FILE.exists():
         with KEY_FILE.open("x", encoding="ascii") as key:
             key.write(secrets.token_urlsafe(32))
-    if not re.fullmatch(rb"[A-Za-z0-9_-]{43}", KEY_FILE.read_bytes().strip()):
+    if not KEY_FORMAT.fullmatch(KEY_FILE.read_bytes().strip()):
         raise SystemExit("Invalid LayerTune key file")
     with ThreadingHTTPServer(("127.0.0.1", PORT), Handler) as server, \
             ThreadingHTTPServer(("127.0.0.1", REMOTE_PORT), Handler) as remote_server:
