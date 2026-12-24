@@ -47,17 +47,90 @@ function cover(){
 }
 cover();
 const stems=['vocals','drums','bass','guitar','piano','other'];
-const names=['보컬','드럼','베이스','기타','피아노','그 외'];
+const messages={
+  songs:['곡 선택','Select song'], mixer:['트랙 믹서','Track mixer'],
+  reset:['초기화','Reset'], export:['믹스 WAV','Mix WAV'],
+  audible:['현재 들리는 트랙 합치기','Mix audible tracks'],
+  muted:['뮤트한 트랙만 합치기','Mix muted tracks only'],
+  track:['트랙','Track'], tracks:['6 트랙','6 tracks'],
+  vocals:['보컬','Vocals'], drums:['드럼','Drums'], bass:['베이스','Bass'],
+  guitar:['기타','Guitar'], piano:['피아노','Piano'], other:['그 외','Other'],
+  mute:['{} 음소거','Mute {}'], solo:['{}만 듣기','Solo {}'],
+  gain:['{} 볼륨','{} volume'], download:['{} WAV 다운로드','Download {} WAV'],
+  seek:['재생 위치','Playback position'], play:['재생','Play'], pause:['일시정지','Pause'],
+  back:['10초 뒤로','Back 10 seconds'], next:['10초 앞으로','Forward 10 seconds'],
+  sound:['전체 음소거','Mute all'], unmute:['전체 음소거 해제','Unmute all'],
+  volume:['전체 볼륨','Master volume'], local:['로컬 파일','Local file'],
+  loading:['불러오는 중…','Loading…'], empty:['분리된 곡이 없습니다','No separated songs yet'],
+  offline:['로컬 서버 연결 필요','Connect to the local server'],
+  connect:['이 PC에서 studio.cmd를 실행하고 브라우저의 로컬 네트워크 접근을 허용한 뒤 새로고침하세요.',
+           'Run studio.cmd on this PC, allow local network access in your browser, then refresh.'],
+  waves:['파형 불러오는 중…','Loading waveforms…'],
+  waveError:['파형을 열 수 없습니다.','Could not load waveforms.'],
+  preparing:['트랙 준비 중 {} / 6','Preparing track {} of 6'],
+  playError:['재생 실패 · 서버 연결과 메모리를 확인해 주세요.','Playback failed. Check the server connection and available memory.'],
+  select:['먼저 곡을 선택해 주세요.','Select a song first.'],
+  noMuted:['볼륨이 있는 트랙을 M으로 음소거해 주세요.','Mute a track with nonzero volume using M.'],
+  noMix:['재생할 트랙과 전체 볼륨을 확인해 주세요.','Check the active tracks and master volume.'],
+  saving:['{} 준비 중…','Preparing {}…'], saved:['{} 다운로드를 시작했습니다.','Download started for {}.'],
+  saveError:['다운로드 실패 · 로컬 서버를 다시 실행한 뒤 재시도해 주세요.','Download failed. Restart the local server and try again.']
+};
+let language=navigator.language.startsWith('ko')?'ko':'en';
+try{
+  const saved=localStorage.getItem('layertune.language');
+  if(saved==='ko'||saved==='en')language=saved;
+}catch{}
+function text(key,value=''){
+  return messages[key][language==='ko'?0:1].replace('{}',()=>value);
+}
+function message(id,key,value=''){
+  const el=$(id);
+  el.dataset.message=key;
+  el.dataset.value=value;
+  el.textContent=key?text(key,value):'';
+}
+function label(el,key,value){
+  const description=text(key,value);
+  el.setAttribute('aria-label',description);
+  el.title=description;
+}
+function songInfo(){
+  $('title').textContent=song.title;
+  $('artist').textContent=song.artist||text('local');
+  $('meta').textContent=clock(song.duration)+'　·　'+song.rate/1000+' kHz　·　'+text('tracks');
+}
+function translate(){
+  document.documentElement.lang=language;
+  document.title='LayerTune · '+text('mixer');
+  $('language').lang=language==='ko'?'en':'ko';
+  $('language').textContent=language==='ko'?'English':'한국어';
+  document.querySelectorAll('[data-key]').forEach(el=>el.textContent=text(el.dataset.key));
+  for(const id of ['songs','back','next','seek','volume'])label($(id),id);
+  label($('play'),playing?'pause':'play');
+  label($('sound'),Number($('volume').value)?'sound':'unmute');
+  tracks.forEach((t,i)=>{
+    const name=text(stems[i]);
+    t.row.querySelector('b').textContent=name;
+    label(t.mute,'mute',name);
+    label(t.solo,'solo',name);
+    label(t.slider,'gain',name);
+    label(t.row.querySelector('.download'),'download',name);
+  });
+  for(const id of ['title','status','notice']){
+    const {message:key,value}=$(id).dataset;
+    if(key)message(id,key,value);
+  }
+  if(song)songInfo();
+}
 const colors=['#b794ff','#ff9768','#59d5ad','#66adff','#f1cc66','#ee83b4'];
 const tracks=stems.map((stem,i)=>{
   const row=document.createElement('div');
   row.className='row';
   row.style.setProperty('--c',colors[i]);
-  row.innerHTML=`<div class="strip"><i>${icon(stem)}</i><b>${names[i]}</b>
-    <button aria-label="${names[i]} 음소거" title="음소거">M</button>
-    <button aria-label="${names[i]}만 듣기" title="솔로">S</button>
-    <input type="range" value="100" aria-label="${names[i]} 볼륨">
-    <button class="download" aria-label="${names[i]} WAV 다운로드" title="${names[i]} WAV 다운로드">${icon('download')}</button></div><canvas class="wave"></canvas>`;
+  row.innerHTML=`<div class="strip"><i>${icon(stem)}</i><b></b>
+    <button>M</button><button>S</button>
+    <input type="range" value="100">
+    <button class="download">${icon('download')}</button></div><canvas class="wave"></canvas>`;
   $('rows').append(row);
   const [mute,solo,download]=row.querySelectorAll('button');
   download.onclick=()=>saveWav(stem);
@@ -131,9 +204,8 @@ $('muted').onclick=()=>saveWav('muted');
 
 async function saveWav(kind){
   menu.open=false;
-  const notice=$('notice');
   if(!song){
-    notice.textContent='먼저 곡을 선택해 주세요.';
+    message('notice','select');
     return;
   }
   const filename=[song.artist,song.title,kind].filter(Boolean).join(' - ')+'.wav';
@@ -143,7 +215,7 @@ async function saveWav(kind){
     const volumePercent=mutedOnly?100:Number($('volume').value);
     const levels=trackLevels(mutedOnly).map(level=>level*volumePercent);
     if(!levels.some(Boolean)){
-      notice.textContent=mutedOnly?'볼륨이 있는 트랙을 M으로 음소거해 주세요.':'재생할 트랙과 전체 볼륨을 확인해 주세요.';
+      message('notice',mutedOnly?'noMuted':'noMix');
       return;
     }
     path+='mix.wav?levels='+levels.join(',');
@@ -152,7 +224,7 @@ async function saveWav(kind){
   }
   const buttons=document.querySelectorAll('.download, .options button');
   buttons.forEach(button=>button.disabled=true);
-  notice.textContent=filename+' 준비 중…';
+  message('notice','saving',filename);
   try{
     const response=await request(path);
     const file=await response.blob();
@@ -164,9 +236,9 @@ async function saveWav(kind){
     link.click();
     link.remove();
     setTimeout(()=>URL.revokeObjectURL(link.href),60000);
-    notice.textContent=filename+' 다운로드를 시작했습니다.';
+    message('notice','saved',filename);
   }catch{
-    notice.textContent='다운로드 실패 · 로컬 서버를 다시 실행한 뒤 재시도해 주세요.';
+    message('notice','saveError');
   }finally{
     buttons.forEach(button=>button.disabled=false);
   }
@@ -177,25 +249,25 @@ async function selectSong(){
   const id=$('songs').value;
   song=library[id];waves=buffers=loading=null;position=0;
   reset();
-  $('title').textContent=song.title;
-  $('artist').textContent=song.artist||'로컬 파일';
-  $('meta').textContent=clock(song.duration)+'　·　'+song.rate/1000+' kHz　·　6 트랙';
+  delete $('title').dataset.message;
+  songInfo();
   $('duration').textContent=clock(song.duration);
   $('seek').setAttribute('aria-valuemax',song.duration);
   $('ticks').innerHTML=Array.from({length:9},(_,i)=>'<span>'+clock(song.duration*i/8)+'</span>').join('');
   tracks.forEach(t=>t.canvas.width=0);
-  $('status').textContent='파형 불러오는 중…';
+  message('status','waves');
   try{
     const data=await (await request('/'+id+'/waves')).json();
     if(token!==version)return;
     waves=data;draw();
-    if(!loading)$('status').textContent='';
-  }catch{if(token===version)$('status').textContent='파형을 열 수 없습니다.'}
+    if(!loading)message('status','');
+  }catch{if(token===version)message('status','waveError')}
 }
 function volume(){
   const value=$('volume').value;
   $('volume').style.setProperty('--fill',value+'%');
   $('sound').innerHTML=icon(+value?'sound':'silent');
+  label($('sound'),+value?'sound':'unmute');
   if(master)master.gain.setTargetAtTime(value/100,ctx.currentTime,.01);
 }
 let previous=65;
@@ -214,7 +286,7 @@ function stop(){
   sources.forEach(s=>{s.stop();s.disconnect()});
   sources=[];
   $('play').innerHTML=icon('play');
-  $('play').setAttribute('aria-label','재생');
+  label($('play'),'play');
 }
 function start(){
   if(position>=song.duration)position=0;
@@ -227,7 +299,7 @@ function start(){
   });
   playing=true;
   $('play').innerHTML=icon('pause');
-  $('play').setAttribute('aria-label','일시정지');
+  label($('play'),'pause');
 }
 async function play(){
   if(!song||loading)return;
@@ -247,7 +319,7 @@ async function play(){
     if(!buffers){
       const decoded=[];
       for(const stem of stems){
-        $('status').textContent='트랙 준비 중 '+(decoded.length+1)+' / 6';
+        message('status','preparing',decoded.length+1);
         const bytes=await (await request('/'+id+'/'+stem+'.wav')).arrayBuffer();
         if(token!==version)return;
         decoded.push(await ctx.decodeAudioData(bytes));
@@ -255,10 +327,10 @@ async function play(){
       }
       buffers=decoded;
     }
-    $('status').textContent='';
+    message('status','');
     start();
   }catch{
-    if(token===version)$('status').textContent='재생 실패 · 서버 연결과 메모리를 확인해 주세요.';
+    if(token===version)message('status','playError');
   }finally{if(token===version)loading=false}
 }
 function seek(value){
@@ -291,13 +363,20 @@ function frame(){
   requestAnimationFrame(frame);
 }
 stop();frame();
+$('language').onclick=()=>{
+  language=language==='ko'?'en':'ko';
+  try{localStorage.setItem('layertune.language',language)}catch{}
+  translate();
+};
+message('title','loading');
+translate();
 $('songs').onchange=selectSong;
 request('/library').then(r=>r.json()).then(data=>{
   library=data;
   data.forEach((s,i)=>$('songs').add(new Option([s.artist,s.title,s.run].filter(Boolean).join(' · '),i)));
   if(data.length)selectSong();
-  else $('title').textContent='분리된 곡이 없습니다';
+  else message('title','empty');
 }).catch(()=>{
-  $('title').textContent='로컬 서버 연결 필요';
-  $('status').textContent='이 PC에서 studio.cmd를 실행하고 브라우저의 로컬 네트워크 접근을 허용한 뒤 새로고침하세요.';
+  message('title','offline');
+  message('status','connect');
 });
