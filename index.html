@@ -7,7 +7,10 @@
 <link rel="stylesheet" href="./style.css">
 <header><nav>
 <strong><svg viewBox="0 0 40 36"><path d="M3 15v7 M11 8v20 M19 3v30 M27 11v14 M35 15v6" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg>LayerTune</strong>
-<button id="language" type="button" lang="en">English</button>
+<div id="language" role="group" aria-label="언어">
+  <button id="ko" type="button" lang="ko" aria-pressed="true">한국어</button>
+  <button id="en" type="button" lang="en" aria-pressed="false">English</button>
+</div>
 <div class="library"><i data-icon="folder"></i><span data-key="songs">곡 선택</span><i data-icon="down"></i><select aria-label="곡 선택" id="songs"></select></div>
 </nav></header>
 <main>

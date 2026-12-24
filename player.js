@@ -75,7 +75,7 @@ const messages={
   saving:['{} 준비 중…','Preparing {}…'], saved:['{} 다운로드를 시작했습니다.','Download started for {}.'],
   saveError:['다운로드 실패 · 로컬 서버를 다시 실행한 뒤 재시도해 주세요.','Download failed. Restart the local server and try again.']
 };
-let language=navigator.language.startsWith('ko')?'ko':'en';
+let language='ko';
 try{
   const saved=localStorage.getItem('layertune.language');
   if(saved==='ko'||saved==='en')language=saved;
@@ -102,8 +102,9 @@ function songInfo(){
 function translate(){
   document.documentElement.lang=language;
   document.title='LayerTune · '+text('mixer');
-  $('language').lang=language==='ko'?'en':'ko';
-  $('language').textContent=language==='ko'?'English':'한국어';
+  $('language').setAttribute('aria-label',language==='ko'?'언어':'Language');
+  $('ko').setAttribute('aria-pressed',language==='ko');
+  $('en').setAttribute('aria-pressed',language==='en');
   document.querySelectorAll('[data-key]').forEach(el=>el.textContent=text(el.dataset.key));
   for(const id of ['songs','back','next','seek','volume'])label($(id),id);
   label($('play'),playing?'pause':'play');
@@ -363,11 +364,13 @@ function frame(){
   requestAnimationFrame(frame);
 }
 stop();frame();
-$('language').onclick=()=>{
-  language=language==='ko'?'en':'ko';
+function selectLanguage(code){
+  language=code;
   try{localStorage.setItem('layertune.language',language)}catch{}
   translate();
-};
+}
+$('ko').onclick=()=>selectLanguage('ko');
+$('en').onclick=()=>selectLanguage('en');
 message('title','loading');
 translate();
 $('songs').onchange=selectSong;
