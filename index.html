@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stemly · 트랙 믹서</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css">
+<header><nav>
+<strong><svg viewBox="0 0 40 36"><path d="M3 15v7 M11 8v20 M19 3v30 M27 11v14 M35 15v6" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg>Stemly</strong>
+<div class="library"><i data-icon="folder"></i>곡 선택<i data-icon="down"></i><select aria-label="곡 선택" id="songs"></select></div>
+</nav></header>
+<main>
+<section class="song">
+<canvas id="art" width="360" height="360" aria-hidden="true"></canvas>
+<div class="info"><small id="artist"></small><h1 id="title">불러오는 중…</h1><span id="meta"></span></div>
+<div class="presets">
+<button id="noVocals"><i data-icon="vocals"></i>보컬 제거</button>
+<button id="noGuitar"><i data-icon="guitar"></i>기타 제거</button>
+</div>
+</section>
+<div class="bar"><h2>트랙 믹서</h2><button id="reset"><i data-icon="reset"></i>초기화</button></div>
+<section class="mixer">
+<div class="ruler"><div>트랙</div><div id="ticks"></div></div>
+<div id="rows"></div>
+<div id="seek" role="slider" aria-label="재생 위치" tabindex="0" aria-valuemin="0"><div id="cursor"></div></div>
+</section>
+<footer>
+<div class="time"><b id="elapsed">0:00</b> / <span id="duration">0:00</span></div>
+<div class="controls">
+<button id="back" aria-label="10초 뒤로"><i data-icon="back"></i></button>
+<button id="play" aria-label="재생"></button>
+<button id="next" aria-label="10초 앞으로"><i data-icon="next"></i></button>
+</div>
+<div class="master"><button id="sound" aria-label="전체 음소거"></button><input id="volume" type="range" value="65" aria-label="전체 볼륨"></div>
+</footer>
+<div id="status" role="status"></div>
+</main>
+<script src="./player.js"></script>
+</html>
