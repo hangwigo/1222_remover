@@ -86,8 +86,6 @@ function update(){
     t.slider.style.setProperty('--fill',t.slider.value+'%');
     if(t.gain)t.gain.gain.setTargetAtTime(levels[i]/100,ctx.currentTime,.008);
   });
-  $('noVocals').setAttribute('aria-pressed',pressed(tracks[0].mute));
-  $('noGuitar').setAttribute('aria-pressed',pressed(tracks[3].mute));
 }
 function reset(){
   tracks.forEach(t=>{
@@ -98,8 +96,6 @@ function reset(){
   update();
 }
 $('reset').onclick=reset;
-$('noVocals').onclick=()=>toggle(tracks[0].mute);
-$('noGuitar').onclick=()=>toggle(tracks[3].mute);
 
 let library=[], song, waves, ctx, master, buffers, loading, version=0;
 let sources=[],position=0,started=0,playing=false;
