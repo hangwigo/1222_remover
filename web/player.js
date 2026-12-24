@@ -50,6 +50,9 @@ function cover(){
 cover();
 const stems=['vocals','drums','bass','guitar','piano','other'];
 const messages={
+  accessKey:['개인 인증키','Personal access key'], login:['로그인','Sign in'], logout:['로그아웃','Sign out'],
+  wrongKey:['인증키를 확인해 주세요.','Check your access key.'],
+  loginFailed:['서버 연결을 확인하세요.','Check your server connection.'],
   upload:['음원 업로드','Upload song'], limits:['MP3 · WAV · 최대 90 MB / 10분','MP3 · WAV · Up to 90 MB / 10 min'],
   remote:['원격 연결','Remote access'],
   address:['내 PC에서 발급한 trycloudflare.com 주소를 입력하세요.','Enter the trycloudflare.com URL from your PC.'],
@@ -132,7 +135,7 @@ function translate(){
     label(t.slider,'gain',name);
     label(t.row.querySelector('.download'),'download',name);
   });
-  for(const id of ['title','status','notice','uploadStatus']){
+  for(const id of ['title','status','notice','uploadStatus','loginError']){
     const {message:key,value}=$(id).dataset;
     if(key)message(id,key,value);
   }
@@ -258,6 +261,7 @@ function draw(){
 }
 new ResizeObserver(draw).observe($('rows'));
 const onPages=location.hostname==='hangwigo.github.io';
+const isRemote=location.hostname.endsWith('.trycloudflare.com');
 const server=onPages?'http://127.0.0.1:7860':location.origin;
 $('remote').hidden=!onPages;
 $('remote').onclick=()=>{
@@ -268,6 +272,7 @@ $('remote').onclick=()=>{
 };
 async function request(path){
   const response=await fetch(server+path,{credentials:'same-origin'});
+  if(isRemote&&response.status===401)location.reload();
   if(!response.ok)throw Error(path);
   return response;
 }
@@ -459,7 +464,40 @@ async function loadLibrary(index=0){
   $('songs').value=String(index);
   await selectSong();
 }
-loadLibrary().catch(()=>{
+async function openMixer(){
+  if(isRemote){
+    const check=await fetch('/library');
+    if(check.status===401){
+      $('access').showModal();
+      return;
+    }
+    if(!check.ok)throw Error('Connection failed');
+    $('logout').hidden=false;
+  }
+  await loadLibrary();
+}
+$('access').oncancel=e=>e.preventDefault();
+$('loginForm').onsubmit=async e=>{
+  e.preventDefault();
+  if(!isRemote||location.protocol!=='https:')return;
+  $('login').disabled=true;
+  const key=$('key').value.trim();
+  $('key').value='';
+  try{
+    const response=await fetch('/login',{method:'POST',body:key,redirect:'error'});
+    if(response.ok)location.reload();
+    else message('loginError',response.status===401?'wrongKey':'loginFailed');
+  }catch{message('loginError','loginFailed')}
+  finally{$('login').disabled=false}
+};
+$('logout').onclick=async()=>{
+  try{
+    const response=await fetch('/logout',{method:'POST'});
+    if(!response.ok)throw Error('logout');
+    location.reload();
+  }catch{message('uploadStatus','loginFailed')}
+};
+openMixer().catch(()=>{
   message('title','offline');
   message('status',onPages?'disconnected':'connect');
 });
@@ -477,6 +515,7 @@ async function upload(files){
     const response=await fetch(server+'/upload',{
       method:'POST',body:file,headers:{'X-Filename':encodeURIComponent(file.name)}
     });
+    if(isRemote&&response.status===401)return location.reload();
     if(response.status===409)return message('uploadStatus','busy');
     if([400,413,422].includes(response.status))return message('uploadStatus','invalid');
     if(!response.ok)throw Error('upload');

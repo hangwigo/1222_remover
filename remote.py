@@ -1,29 +1,30 @@
-"""Start an email-restricted Cloudflare Quick Tunnel for this machine."""
+"""Expose only the key-protected LayerTune listener."""
 import re
 import subprocess
 import urllib.request
+import urllib.error
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 CACHE = ROOT / ".cache"
 HOST = CACHE / "remote-host.txt"
-URL = "http://127.0.0.1:7860"
+URL = "http://127.0.0.1:7861"
 
 
 def main():
     CACHE.mkdir(exist_ok=True)
-    config = CACHE / "owner-email.txt"
-    email = config.read_text(encoding="utf-8-sig").strip() if config.exists() else input("Owner email: ").strip()
-    if not re.fullmatch(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-zA-Z]{2,}", email):
-        raise SystemExit("Enter one email address.")
+    if not (ROOT / "secrets" / "layertune-key.txt").is_file():
+        raise SystemExit("Start studio.cmd first.")
     try:
-        with urllib.request.urlopen(URL + "/library", timeout=5) as response:
-            if response.headers.get_content_type() != "application/json":
-                raise SystemExit("Check the LayerTune server.")
+        with urllib.request.urlopen(URL + "/library", timeout=5):
+            raise SystemExit("Remote listener is not protected.")
+    except urllib.error.HTTPError as error:
+        if error.code != 403:
+            raise SystemExit("Check the LayerTune remote listener.")
     except OSError:
         raise SystemExit("Start studio.cmd first.")
     exe = ROOT / ".tools" / "cloudflared.exe"
-    command = [str(exe), "tunnel", "--url", URL, "--allowed-mail", email]
+    command = [str(exe), "tunnel", "--url", URL]
     host = None
     with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           text=True, encoding="utf-8", errors="replace") as process:
@@ -35,7 +36,7 @@ def main():
                     HOST.write_text(host, encoding="ascii")
                     print("https://" + host, flush=True)
                 if " ERR " in line:
-                    print(line.replace(email, "[owner]"), flush=True)
+                    print(line, flush=True)
         finally:
             process.terminate()
             if host and HOST.exists() and HOST.read_text().strip() == host:

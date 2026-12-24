@@ -5,6 +5,8 @@ import secrets
 import subprocess
 import sys
 import threading
+import time
+from http.cookies import SimpleCookie
 from datetime import datetime
 import shutil
 import webbrowser
@@ -23,6 +25,12 @@ PORT = 7860
 PAGES_ORIGIN = "https://hangwigo.github.io"
 LOCAL_HOSTS = (f"localhost:{PORT}", f"127.0.0.1:{PORT}")
 REMOTE_HOST = ROOT / ".cache" / "remote-host.txt"
+REMOTE_PORT = 7861
+KEY_FILE = ROOT / "secrets" / "layertune-key.txt"
+SESSION_COOKIE = "__Host-layertune"
+SESSION_SECONDS = 12 * 3600
+sessions = {}
+session_lock = threading.Lock()
 upload_lock = threading.Lock()
 jobs = {}
 
@@ -131,16 +139,61 @@ def write_mix(folder, levels, output, eq=None):
 
 
 class Handler(BaseHTTPRequestHandler):
+    @property
+    def remote(self):
+        return self.server.server_port == REMOTE_PORT
+
     def allowed(self):
         host = self.headers.get("Host")
         origin = self.headers.get("Origin")
-        if host in LOCAL_HOSTS:
-            return origin in (None, f"http://{host}", PAGES_ORIGIN)
+        if not self.remote:
+            return host in LOCAL_HOSTS and origin in (None, f"http://{host}", PAGES_ORIGIN)
         return (bool(re.fullmatch(r"[a-z0-9-]+\.trycloudflare\.com", host or ""))
                 and REMOTE_HOST.is_file() and host == REMOTE_HOST.read_text().strip()
                 and origin in (None, f"https://{host}"))
 
+    def session_id(self):
+        cookies = SimpleCookie()
+        cookies.load(self.headers.get("Cookie", ""))
+        item = cookies.get(SESSION_COOKIE)
+        return item.value if item else ""
+
+    def authenticated(self):
+        if not self.remote:
+            return True
+        with session_lock:
+            expiry, host = sessions.get(self.session_id(), (0, None))
+            return expiry > time.monotonic() and host == self.headers.get("Host")
+
+    def login(self):
+        if self.headers.get("Content-Length") != "43":
+            return self.send_error(401)
+        self.connection.settimeout(10)
+        supplied = self.rfile.read(43)
+        expected = KEY_FILE.read_bytes().strip()
+        if len(expected) != 43 or not secrets.compare_digest(supplied, expected):
+            return self.send_error(401)
+        now = time.monotonic()
+        token = secrets.token_urlsafe(32)
+        with session_lock:
+            for sid in [sid for sid, (expiry, _) in sessions.items() if expiry <= now]:
+                del sessions[sid]
+            sessions.pop(self.session_id(), None)
+            sessions[token] = (now + SESSION_SECONDS, self.headers["Host"])
+        self.set_session(token, SESSION_SECONDS)
+
+    def set_session(self, token, age):
+        self.send_response(204)
+        self.send_header("Set-Cookie", f"{SESSION_COOKIE}={token}; Path=/; Max-Age={age}; "
+                         "Secure; HttpOnly; SameSite=Strict")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
     def end_headers(self):
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        if self.remote:
+            self.send_header("Cache-Control", "private, no-store")
         if self.allowed() and self.headers.get("Origin") == PAGES_ORIGIN:
             self.send_header("Access-Control-Allow-Origin", PAGES_ORIGIN)
             self.send_header("Vary", "Origin")
@@ -157,8 +210,18 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
-        if not self.allowed() or not self.headers.get("Origin") or self.path != "/upload":
+        if not self.allowed() or not self.headers.get("Origin"):
             return self.send_error(403)
+        if self.remote and self.path == "/login":
+            return self.login()
+        if self.remote and self.path == "/logout":
+            with session_lock:
+                sessions.pop(self.session_id(), None)
+            return self.set_session("", 0)
+        if not self.authenticated():
+            return self.send_error(401)
+        if self.path != "/upload":
+            return self.send_error(404)
         name = unquote(self.headers.get("X-Filename", ""))
         ext = Path(name).suffix.lower()
         if (ext not in (".wav", ".mp3") or not re.fullmatch(r'[^<>:"/\\|?*\x00-\x1f]{1,100}', name)
@@ -208,6 +271,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed():
             return self.send_error(403)
+        route = self.path.partition("?")[0]
+        if route not in ("/", "/style.css", "/player.js", "/equalizer.js") and not self.authenticated():
+            return self.send_error(401)
         self.send_file_or_data()
 
     def send_file_or_data(self):
@@ -273,7 +339,15 @@ if __name__ == "__main__":
     runs, audio, waves, mixes = [], {}, {}, {}
     for folder, meta in library():
         register(folder, meta)
-    with ThreadingHTTPServer(("127.0.0.1", PORT), Handler) as server:
+    KEY_FILE.parent.mkdir(exist_ok=True)
+    if not KEY_FILE.exists():
+        with KEY_FILE.open("x", encoding="ascii") as key:
+            key.write(secrets.token_urlsafe(32))
+    if not re.fullmatch(rb"[A-Za-z0-9_-]{43}", KEY_FILE.read_bytes().strip()):
+        raise SystemExit("Invalid LayerTune key file")
+    with ThreadingHTTPServer(("127.0.0.1", PORT), Handler) as server, \
+            ThreadingHTTPServer(("127.0.0.1", REMOTE_PORT), Handler) as remote_server:
+        threading.Thread(target=remote_server.serve_forever, daemon=True).start()
         url = f"http://127.0.0.1:{PORT}/"
         print(url, flush=True)
         if "--no-browser" not in sys.argv:
