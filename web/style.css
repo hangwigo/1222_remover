@@ -21,6 +21,36 @@ i svg,button svg{width:19px;height:19px}
 .song{gap:24px;margin:36px 0 32px}
 #art{width:118px;border-radius:13px;box-shadow:0 6px 24px #0003}
 .info{flex:1;min-width:0}
+#eqOpen,#eqPanel{background:#191b1e;border:1px solid var(--edge);border-radius:12px}
+#eqOpen{padding:12px 16px;font-weight:bold}
+#eqOpen i:first-child,#eqOpen.active{color:var(--green)}
+#eqOpen.active{border-color:var(--green)}
+#eqOpen[aria-expanded=true] i:last-child{transform:rotate(180deg)}
+#eqPanel{margin:-10px 0 24px;padding:20px 24px}
+.eqHead,#presets,#bands label{display:flex;align-items:center;gap:12px}
+#eqReset{margin-left:auto;color:#c4c7cc;font-size:13px}
+#eqEnabled{font-size:13px;padding:5px}
+#eqEnabled:before{content:'';width:30px;height:18px;border-radius:10px;background:radial-gradient(circle at 9px,#fff 6px,transparent 7px),#50545b}
+#eqEnabled[aria-checked=true]:before{background:radial-gradient(circle at 21px,#17210b 6px,transparent 7px),var(--green)}
+#presets{gap:7px;margin:16px 0 20px;flex-wrap:wrap}
+#presets button{padding:7px 12px;background:#292c31;border-radius:8px;color:#c7cbd2;font-size:13px}
+#presets button[aria-pressed=true]{background:var(--green);color:#121510}
+#bands{display:grid;grid-template-columns:repeat(10,1fr);background:linear-gradient(var(--edge),var(--edge)) center/100% 1px no-repeat}
+#bands.bypassed{opacity:.55}
+#bands label{flex-direction:column;color:#c9cbd2;font-size:12px;line-height:16px;font-variant-numeric:tabular-nums}
+#bands output{color:var(--green)}
+#bands input{writing-mode:vertical-lr;direction:rtl;width:26px;height:112px;margin:0;cursor:ns-resize;
+  background:linear-gradient(to top,#444950 min(50%,var(--level)),var(--green) 0 max(50%,var(--level)),#444950 0) center/4px 100% no-repeat}
+#bands input::-webkit-slider-thumb{width:18px;height:10px;border-radius:4px}
+@media(max-width:660px){
+  #eqOpen{width:100%;padding:9px}
+  #eqPanel{padding:14px 10px;margin-top:0}
+  .eqHead{gap:5px;font-size:13px}
+  #bands{grid-template-columns:repeat(5,1fr);row-gap:18px;background:none}
+  #bands input{height:82px}
+  #bands label{gap:6px;font-size:11px}
+  #presets button{padding:7px;font-size:12px}
+}
 small{font-size:16px;font-weight:bold;color:var(--green)}
 h1{font-size:clamp(28px,3.4vw,44px);letter-spacing:-1.6px;margin:5px 0 10px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #meta,.time,#status{color:#a3a6af;font-size:14px;font-variant-numeric:tabular-nums}

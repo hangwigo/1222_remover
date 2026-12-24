@@ -43,7 +43,26 @@ def library():
     return runs
 
 
-def write_mix(folder, levels, output):
+EQ_BANDS = (32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
+
+
+def equalizer_sections(gains, rate):
+    # Web Audio peaking biquads, in SciPy second-order section order.
+    sections = []
+    for frequency, gain in zip(EQ_BANDS, gains, strict=True):
+        if gain == 0:
+            continue
+        omega = 2 * np.pi * frequency / rate
+        amplitude = 10 ** (gain / 40)
+        alpha = np.sin(omega) / (2 * 1.4)
+        middle = -2 * np.cos(omega)
+        section = [1 + alpha * amplitude, middle, 1 - alpha * amplitude,
+                   1 + alpha / amplitude, middle, 1 - alpha / amplitude]
+        sections.append(np.array(section) / section[3])
+    return np.array(sections)
+
+
+def write_mix(folder, levels, output, eq=None):
     with ExitStack() as stack:
         sources = []
         for stem, level in zip(STEMS, levels, strict=True):
@@ -51,6 +70,10 @@ def write_mix(folder, levels, output):
                 source = stack.enter_context(sf.SoundFile(folder / f"{stem}.wav"))
                 sources.append((source, level / 10000))
         first = sources[0][0]
+        if eq and any(eq):
+            from scipy.signal import sosfilt
+            sections = equalizer_sections(eq, first.samplerate)
+            state = np.zeros((len(sections), 2, first.channels))
         if any((s.frames, s.channels, s.samplerate) !=
                (first.frames, first.channels, first.samplerate) for s, _ in sources):
             raise ValueError("Mismatched track formats")
@@ -61,6 +84,8 @@ def write_mix(folder, levels, output):
                 mix = np.zeros((count, first.channels), dtype=np.float64)
                 for source, gain in sources:
                     mix += source.read(count, always_2d=True) * gain
+                if eq and any(eq):
+                    mix, state = sosfilt(sections, mix, axis=0, zi=state)
                 destination.write(mix.astype("float32"))
 
 
@@ -94,7 +119,13 @@ class Handler(BaseHTTPRequestHandler):
         route, _, query = self.path.partition("?")
         if route in mixes:
             try:
-                values = parse_qs(query, max_num_fields=1)["levels"][0].split(",")
+                params = parse_qs(query, max_num_fields=2, keep_blank_values=True)
+                values = params["levels"][0].split(",")
+                eq = None
+                if "eq" in params:
+                    eq = [int(value) for value in params["eq"][0].split(",")]
+                    if len(eq) != len(EQ_BANDS) or any(abs(v) > 12 for v in eq):
+                        raise ValueError
                 levels = [int(v) for v in values]
                 if (len(levels) != len(STEMS) or not any(levels)
                         or any(v < 0 or v > 10000 for v in levels)):
@@ -102,7 +133,7 @@ class Handler(BaseHTTPRequestHandler):
             except (KeyError, ValueError):
                 return self.send_error(400, "Invalid mix levels")
             with TemporaryFile(dir=ROOT / "outputs") as output:
-                write_mix(mixes[route], levels, output)
+                write_mix(mixes[route], levels, output, eq)
                 size = output.seek(0, 2)
                 output.seek(0)
                 self.headers_for("audio/wav", size)
@@ -110,7 +141,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/library":
             return self.data([meta for _, meta in runs])
-        if route in ("/", "/style.css", "/player.js"):
+        if route in ("/", "/style.css", "/player.js", "/equalizer.js"):
             name = "index.html" if route == "/" else route[1:]
             mime = {"html": "text/html", "css": "text/css", "js": "text/javascript"}
             return self.data((ROOT / "web" / name).read_bytes(), mime[name.split(".")[-1]])
