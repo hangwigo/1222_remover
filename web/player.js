@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
 const icons = {
+  download:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
   folder:'M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z',
   down:'m6 9 6 6 6-6',
   vocals:'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6',
@@ -55,9 +56,11 @@ const tracks=stems.map((stem,i)=>{
   row.innerHTML=`<div class="strip"><i>${icon(stem)}</i><b>${names[i]}</b>
     <button aria-label="${names[i]} 음소거" title="음소거">M</button>
     <button aria-label="${names[i]}만 듣기" title="솔로">S</button>
-    <input type="range" value="100" aria-label="${names[i]} 볼륨"></div><canvas class="wave"></canvas>`;
+    <input type="range" value="100" aria-label="${names[i]} 볼륨">
+    <button class="download" aria-label="${names[i]} WAV 다운로드" title="${names[i]} WAV 다운로드">${icon('download')}</button></div><canvas class="wave"></canvas>`;
   $('rows').append(row);
-  const [mute,solo]=row.querySelectorAll('button');
+  const [mute,solo,download]=row.querySelectorAll('button');
+  download.onclick=()=>saveWav(stem);
   const slider=row.querySelector('input');
   mute.onclick=()=>toggle(mute);
   solo.onclick=()=>toggle(solo);
@@ -69,14 +72,20 @@ function toggle(el){
   el.setAttribute('aria-pressed',!pressed(el));
   update();
 }
-function update(){
+function trackLevels(mutedOnly=false){
   const hasSolo=tracks.some(t=>pressed(t.solo));
-  for(const t of tracks){
-    const off=pressed(t.mute)||(hasSolo&&!pressed(t.solo));
-    t.row.classList.toggle('off',off);
+  return tracks.map(t=>{
+    const active=mutedOnly ? pressed(t.mute) : !pressed(t.mute)&&(!hasSolo||pressed(t.solo));
+    return active ? Number(t.slider.value) : 0;
+  });
+}
+function update(){
+  const levels=trackLevels();
+  tracks.forEach((t,i)=>{
+    t.row.classList.toggle('off',levels[i]===0);
     t.slider.style.setProperty('--fill',t.slider.value+'%');
-    if(t.gain)t.gain.gain.setTargetAtTime(off?0:t.slider.value/100,ctx.currentTime,.008);
-  }
+    if(t.gain)t.gain.gain.setTargetAtTime(levels[i]/100,ctx.currentTime,.008);
+  });
   $('noVocals').setAttribute('aria-pressed',pressed(tracks[0].mute));
   $('noGuitar').setAttribute('aria-pressed',pressed(tracks[3].mute));
 }
@@ -117,6 +126,54 @@ async function request(path){
   const response=await fetch(server+path,{credentials:'omit'});
   if(!response.ok)throw Error(path);
   return response;
+}
+const menu=$('export');
+document.addEventListener('click',e=>{if(!menu.contains(e.target))menu.open=false});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')menu.open=false});
+$('audible').onclick=()=>saveWav('mix');
+$('muted').onclick=()=>saveWav('muted');
+
+async function saveWav(kind){
+  menu.open=false;
+  const notice=$('notice');
+  if(!song){
+    notice.textContent='먼저 곡을 선택해 주세요.';
+    return;
+  }
+  const filename=[song.artist,song.title,kind].filter(Boolean).join(' - ')+'.wav';
+  let path='/'+$('songs').value+'/';
+  if(kind==='mix'||kind==='muted'){
+    const mutedOnly=kind==='muted';
+    const volumePercent=mutedOnly?100:Number($('volume').value);
+    const levels=trackLevels(mutedOnly).map(level=>level*volumePercent);
+    if(!levels.some(Boolean)){
+      notice.textContent=mutedOnly?'볼륨이 있는 트랙을 M으로 음소거해 주세요.':'재생할 트랙과 전체 볼륨을 확인해 주세요.';
+      return;
+    }
+    path+='mix.wav?levels='+levels.join(',');
+  }else{
+    path+=kind+'.wav';
+  }
+  const buttons=document.querySelectorAll('.download, .options button');
+  buttons.forEach(button=>button.disabled=true);
+  notice.textContent=filename+' 준비 중…';
+  try{
+    const response=await request(path);
+    const file=await response.blob();
+    if(file.type!=='audio/wav'||file.size<44)throw Error('Invalid WAV');
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(file);
+    link.download=filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+    notice.textContent=filename+' 다운로드를 시작했습니다.';
+  }catch{
+    notice.textContent='다운로드 실패 · 로컬 서버를 다시 실행한 뒤 재시도해 주세요.';
+  }finally{
+    buttons.forEach(button=>button.disabled=false);
+  }
 }
 async function selectSong(){
   stop();

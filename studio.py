@@ -2,6 +2,9 @@
 import json
 import shutil
 import webbrowser
+from contextlib import ExitStack
+from tempfile import TemporaryFile
+from urllib.parse import parse_qs
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -40,6 +43,27 @@ def library():
     return runs
 
 
+def write_mix(folder, levels, output):
+    with ExitStack() as stack:
+        sources = []
+        for stem, level in zip(STEMS, levels, strict=True):
+            if level:
+                source = stack.enter_context(sf.SoundFile(folder / f"{stem}.wav"))
+                sources.append((source, level / 10000))
+        first = sources[0][0]
+        if any((s.frames, s.channels, s.samplerate) !=
+               (first.frames, first.channels, first.samplerate) for s, _ in sources):
+            raise ValueError("Mismatched track formats")
+        with sf.SoundFile(output, "w", first.samplerate, first.channels,
+                          format="WAV", subtype="FLOAT") as destination:
+            for start in range(0, first.frames, 65536):
+                count = min(65536, first.frames - start)
+                mix = np.zeros((count, first.channels), dtype=np.float64)
+                for source, gain in sources:
+                    mix += source.read(count, always_2d=True) * gain
+                destination.write(mix.astype("float32"))
+
+
 class Handler(BaseHTTPRequestHandler):
     def allowed(self):
         host = self.headers.get("Host")
@@ -67,6 +91,23 @@ class Handler(BaseHTTPRequestHandler):
         self.send_file_or_data()
 
     def send_file_or_data(self):
+        route, _, query = self.path.partition("?")
+        if route in mixes:
+            try:
+                values = parse_qs(query, max_num_fields=1)["levels"][0].split(",")
+                levels = [int(v) for v in values]
+                if (len(levels) != len(STEMS) or not any(levels)
+                        or any(v < 0 or v > 10000 for v in levels)):
+                    raise ValueError
+            except (KeyError, ValueError):
+                return self.send_error(400, "Invalid mix levels")
+            with TemporaryFile(dir=ROOT / "outputs") as output:
+                write_mix(mixes[route], levels, output)
+                size = output.seek(0, 2)
+                output.seek(0)
+                self.headers_for("audio/wav", size)
+                shutil.copyfileobj(output, self.wfile)
+            return
         if self.path == "/library":
             return self.data([meta for _, meta in runs])
         if self.path in ("/", "/style.css", "/player.js"):
@@ -105,6 +146,7 @@ if __name__ == "__main__":
     audio = {f"/{i}/{stem}.wav": folder / (stem + ".wav")
              for i, (folder, _) in enumerate(runs) for stem in STEMS}
     waves = {f"/{i}/waves": i for i in range(len(runs))}
+    mixes = {f"/{i}/mix.wav": folder for i, (folder, _) in enumerate(runs)}
     with ThreadingHTTPServer(("127.0.0.1", PORT), Handler) as server:
         url = f"http://127.0.0.1:{PORT}/"
         print(url, flush=True)
