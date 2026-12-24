@@ -1,5 +1,14 @@
 # HTDemucs 6s 로컬 검증
 
+## LayerTune 웹 업로드
+
+1. GPU가 있는 PC에서 `studio.cmd`를 실행한다. 이미 로컬 서버가 동작 중이면 [로컬 믹서](http://127.0.0.1:7860/)로 접속한다.
+2. 다른 PC에서도 사용하려면 서버 PC에서 `remote.cmd`를 실행한다. 허용할 이메일 주소 하나를 입력한다. 실행에 필요한 [cloudflared](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) 2026.9.2 이상을 `.tools/cloudflared.exe`에 둔다.
+3. 다른 PC에서 표시된 임시 HTTPS 주소를 직접 열거나 [LayerTune](https://hangwigo.github.io/layertune/)의 **원격 연결**에 붙여 넣는다. 이메일 인증 후 이 PC의 전체 곡 목록과 믹서에 접근할 수 있다. 서버와 터널을 실행한 상태로 유지한다. 터널을 재실행하면 주소가 바뀐다.
+4. **음원 업로드**를 누르거나 파일을 화면에 놓는다. 한 번에 MP3 또는 WAV 한 곡을 처리한다. 최대 90 MB, 10분, 파일명 100자까지 지원한다. 작업이 끝나면 6개 트랙이 자동으로 열린다.
+
+업로드한 원본 사본은 작업이 끝날 때 임시 폴더와 함께 정리한다. 분리 결과는 `outputs`에 보관한다. 원격 사용은 Cloudflare를 통해 전송되며 허용한 계정이 서버의 모든 분리 결과를 조회하고 다운로드할 수 있는 개인용 구성이다.
+
 Windows용 음원 분리 테스트다. VS Code에서 이 폴더를 열고 Python 인터프리터로 `.venv\python.exe`를 선택한다. 현재 PC는 설치가 끝나서 활성화 없이 바로 실행할 수 있다.
 
 ## PowerShell에서 실행

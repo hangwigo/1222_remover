@@ -1,10 +1,16 @@
 """Loopback-only player for completed separation runs."""
 import json
+import re
+import secrets
+import subprocess
+import sys
+import threading
+from datetime import datetime
 import shutil
 import webbrowser
 from contextlib import ExitStack
-from tempfile import TemporaryFile
-from urllib.parse import parse_qs
+from tempfile import TemporaryFile, TemporaryDirectory
+from urllib.parse import parse_qs, unquote
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -16,6 +22,9 @@ STEMS = ("vocals", "drums", "bass", "guitar", "piano", "other")
 PORT = 7860
 PAGES_ORIGIN = "https://hangwigo.github.io"
 LOCAL_HOSTS = (f"localhost:{PORT}", f"127.0.0.1:{PORT}")
+REMOTE_HOST = ROOT / ".cache" / "remote-host.txt"
+upload_lock = threading.Lock()
+jobs = {}
 
 
 def waveform(path):
@@ -35,12 +44,44 @@ def library():
         folder = report.parent
         if not all((folder / (stem + ".wav")).is_file() for stem in STEMS):
             continue
-        info = sf.info(folder / "vocals.wav")
-        name = folder.parent.stem.removesuffix(" (Official Visualiser)")
-        artist, _, title = name.rpartition(" - ")
-        runs.append((folder, dict(title=title, artist=artist, run=folder.name,
-                                  duration=info.duration, rate=info.samplerate)))
+        runs.append((folder, metadata(folder)))
     return runs
+
+
+def metadata(folder):
+    info = sf.info(folder / "vocals.wav")
+    name = folder.parent.stem.removesuffix(" (Official Visualiser)")
+    artist, _, title = name.rpartition(" - ")
+    return dict(title=title, artist=artist, run=folder.name,
+                duration=info.duration, rate=info.samplerate)
+
+
+def register(folder, meta):
+    index = len(runs)
+    for stem in STEMS:
+        audio[f"/{index}/{stem}.wav"] = folder / (stem + ".wav")
+    waves[f"/{index}/waves"] = index
+    mixes[f"/{index}/mix.wav"] = folder
+    runs.append((folder, meta))
+    return index
+
+
+def separate_upload(job, temp, source, name):
+    try:
+        with temp:
+            staged = source.parent / "result"
+            subprocess.run([sys.executable, "-I", "-X", "utf8", str(ROOT / "separate.py"),
+                            str(source), "--upload-output", str(staged)],
+                           check=True, timeout=3600, stdout=subprocess.DEVNULL)
+            folder = ROOT / "outputs" / name / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+            folder.parent.mkdir(parents=True, exist_ok=True)
+            staged.rename(folder)
+            index = register(folder, metadata(folder))
+        jobs[job] = dict(state="done", index=index)
+    except Exception:
+        jobs[job] = dict(state="failed")
+    finally:
+        upload_lock.release()
 
 
 EQ_BANDS = (32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
@@ -93,22 +134,76 @@ class Handler(BaseHTTPRequestHandler):
     def allowed(self):
         host = self.headers.get("Host")
         origin = self.headers.get("Origin")
-        return host in LOCAL_HOSTS and origin in (None, f"http://{host}", PAGES_ORIGIN)
+        if host in LOCAL_HOSTS:
+            return origin in (None, f"http://{host}", PAGES_ORIGIN)
+        return (bool(re.fullmatch(r"[a-z0-9-]+\.trycloudflare\.com", host or ""))
+                and REMOTE_HOST.is_file() and host == REMOTE_HOST.read_text().strip()
+                and origin in (None, f"https://{host}"))
 
     def end_headers(self):
         if self.allowed() and self.headers.get("Origin") == PAGES_ORIGIN:
             self.send_header("Access-Control-Allow-Origin", PAGES_ORIGIN)
             self.send_header("Vary", "Origin")
             if self.command == "OPTIONS":
-                self.send_header("Access-Control-Allow-Methods", "GET")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Filename")
                 self.send_header("Access-Control-Allow-Private-Network", "true")
         super().end_headers()
 
     def do_OPTIONS(self):
-        if not self.allowed() or self.headers.get("Access-Control-Request-Method") != "GET":
+        if not self.allowed() or self.headers.get("Access-Control-Request-Method") not in ("GET", "POST"):
             return self.send_error(403)
         self.send_response(204)
         self.end_headers()
+
+    def do_POST(self):
+        if not self.allowed() or not self.headers.get("Origin") or self.path != "/upload":
+            return self.send_error(403)
+        name = unquote(self.headers.get("X-Filename", ""))
+        ext = Path(name).suffix.lower()
+        if (ext not in (".wav", ".mp3") or not re.fullmatch(r'[^<>:"/\\|?*\x00-\x1f]{1,100}', name)
+                or Path(name).is_reserved()):
+            return self.send_error(400)
+        length = self.headers.get("Content-Length", "")
+        if not re.fullmatch("[0-9]{1,9}", length) or not 0 < int(length) <= 90000000:
+            return self.send_error(413)
+        if not upload_lock.acquire(blocking=False):
+            return self.send_error(409)
+        temp = None
+        started = False
+        try:
+            cache = ROOT / ".cache"
+            cache.mkdir(exist_ok=True)
+            temp = TemporaryDirectory(dir=cache)
+            source = Path(temp.name) / ("source" + ext)
+            self.connection.settimeout(90)
+            remaining = int(length)
+            with source.open("wb") as out:
+                while remaining:
+                    block = self.rfile.read(min(remaining, 1024 * 1024))
+                    if not block:
+                        return self.send_error(400)
+                    out.write(block)
+                    remaining -= len(block)
+            try:
+                info = sf.info(source)
+            except sf.LibsndfileError:
+                return self.send_error(422)
+            if (info.format not in {".mp3": ("MP3",), ".wav": ("WAV","WAVEX")}[ext]
+                    or not 0 < info.duration <= 600):
+                return self.send_error(422)
+            job = secrets.token_hex(16)
+            if len(jobs) >= 50:
+                jobs.pop(next(iter(jobs)))
+            jobs[job] = dict(state="running")
+            threading.Thread(target=separate_upload, args=(job,temp,source,name), daemon=True).start()
+            started = True
+            self.data(dict(job=job))
+        finally:
+            if not started:
+                upload_lock.release()
+                if temp:
+                    temp.cleanup()
 
     def do_GET(self):
         if not self.allowed():
@@ -117,6 +212,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_file_or_data(self):
         route, _, query = self.path.partition("?")
+        if route.startswith("/jobs/"):
+            return self.data(jobs.get(route[6:], dict(state="failed")))
         if route in mixes:
             try:
                 params = parse_qs(query, max_num_fields=2, keep_blank_values=True)
@@ -173,15 +270,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    runs = library()
-    audio = {f"/{i}/{stem}.wav": folder / (stem + ".wav")
-             for i, (folder, _) in enumerate(runs) for stem in STEMS}
-    waves = {f"/{i}/waves": i for i in range(len(runs))}
-    mixes = {f"/{i}/mix.wav": folder for i, (folder, _) in enumerate(runs)}
+    runs, audio, waves, mixes = [], {}, {}, {}
+    for folder, meta in library():
+        register(folder, meta)
     with ThreadingHTTPServer(("127.0.0.1", PORT), Handler) as server:
         url = f"http://127.0.0.1:{PORT}/"
         print(url, flush=True)
-        import sys
         if "--no-browser" not in sys.argv:
             webbrowser.open(url)
         server.serve_forever()

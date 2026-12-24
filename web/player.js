@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
 const icons = {
+  upload:'M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5',
   eq:'M4 5v6m0 4v4m8-14v2m0 4v8m8-14v9m0 4v1M1 13h6m2-4h6m2 7h6',
   download:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
   folder:'M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z',
@@ -49,6 +50,16 @@ function cover(){
 cover();
 const stems=['vocals','drums','bass','guitar','piano','other'];
 const messages={
+  upload:['음원 업로드','Upload song'], limits:['MP3 · WAV · 최대 90 MB / 10분','MP3 · WAV · Up to 90 MB / 10 min'],
+  remote:['원격 연결','Remote access'],
+  address:['내 PC에서 발급한 trycloudflare.com 주소를 입력하세요.','Enter the trycloudflare.com URL from your PC.'],
+  badAddress:['올바른 HTTPS 터널 주소를 입력하세요.','Enter a valid HTTPS tunnel URL.'],
+  uploading:['{} 전송 중…','Uploading {}…'], splitting:['{} · 6트랙 분리 중…','Separating {} into six tracks…'],
+  finished:['{} · 분리 완료','{} · Separation complete'],
+  invalid:['재생 가능한 MP3 또는 WAV 한 곡을 선택하세요. 최대 90 MB, 10분, 파일명 100자입니다.','Choose one valid MP3 or WAV, up to 90 MB, 10 minutes and 100 filename characters.'],
+  busy:['다른 곡을 분리 중입니다. 잠시 뒤 다시 시도하세요.','Another song is being processed. Try again later.'],
+  failure:['분리에 실패했습니다. 음원과 서버 상태를 확인하세요.','Separation failed. Check the file and server.'],
+  disconnected:['PC 서버에 연결할 수 없습니다. 다른 기기에서는 원격 연결을 이용하세요.','Server unavailable. Use Remote access on another device.'],
   equalizer:['이퀄라이저','Equalizer'], masterEq:['전체 믹스 EQ','Master EQ'],
   applyEq:['EQ 적용','Enable EQ'], flat:['기본','Flat'], bassBoost:['저음 강조','Bass boost'],
   presence:['보컬 강조','Vocal clarity'], bright:['고음 강조','Treble boost'],
@@ -121,7 +132,7 @@ function translate(){
     label(t.slider,'gain',name);
     label(t.row.querySelector('.download'),'download',name);
   });
-  for(const id of ['title','status','notice']){
+  for(const id of ['title','status','notice','uploadStatus']){
     const {message:key,value}=$(id).dataset;
     if(key)message(id,key,value);
   }
@@ -246,9 +257,17 @@ function draw(){
   });
 }
 new ResizeObserver(draw).observe($('rows'));
-const server = location.protocol === 'https:' ? 'http://127.0.0.1:7860' : location.origin;
+const onPages=location.hostname==='hangwigo.github.io';
+const server=onPages?'http://127.0.0.1:7860':location.origin;
+$('remote').hidden=!onPages;
+$('remote').onclick=()=>{
+  const address=prompt(text('address'))?.trim();
+  if(!address)return;
+  if(/^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/?$/i.test(address))location.assign(address);
+  else message('uploadStatus','badAddress');
+};
 async function request(path){
-  const response=await fetch(server+path,{credentials:'omit'});
+  const response=await fetch(server+path,{credentials:'same-origin'});
   if(!response.ok)throw Error(path);
   return response;
 }
@@ -431,12 +450,62 @@ $('en').onclick=()=>selectLanguage('en');
 message('title','loading');
 translate();
 $('songs').onchange=selectSong;
-request('/library').then(r=>r.json()).then(data=>{
+async function loadLibrary(index=0){
+  const data=await (await request('/library')).json();
   library=data;
+  $('songs').replaceChildren();
   data.forEach((s,i)=>$('songs').add(new Option([s.artist,s.title,s.run].filter(Boolean).join(' · '),i)));
-  if(data.length)selectSong();
-  else message('title','empty');
-}).catch(()=>{
+  if(!data.length)return message('title','empty');
+  $('songs').value=String(index);
+  await selectSong();
+}
+loadLibrary().catch(()=>{
   message('title','offline');
-  message('status','connect');
+  message('status',onPages?'disconnected':'connect');
 });
+
+async function upload(files){
+  if($('upload').disabled||!files.length)return;
+  const file=files[0];
+  if(files.length!==1||!file.size||file.size>90000000||file.name.length>100||!/\.(mp3|wav)$/i.test(file.name)){
+    message('uploadStatus','invalid');
+    return;
+  }
+  $('upload').disabled=true;
+  message('uploadStatus','uploading',file.name);
+  try{
+    const response=await fetch(server+'/upload',{
+      method:'POST',body:file,headers:{'X-Filename':encodeURIComponent(file.name)}
+    });
+    if(response.status===409)return message('uploadStatus','busy');
+    if([400,413,422].includes(response.status))return message('uploadStatus','invalid');
+    if(!response.ok)throw Error('upload');
+    const {job}=await response.json();
+    message('uploadStatus','splitting',file.name);
+    while(true){
+      await new Promise(resolve=>setTimeout(resolve,2000));
+      const progress=await (await request('/jobs/'+job)).json();
+      if(progress.state==='running')continue;
+      if(progress.state!=='done')return message('uploadStatus','failure');
+      await loadLibrary(progress.index);
+      message('uploadStatus','finished',file.name);
+      break;
+    }
+  }catch{
+    message('uploadStatus','disconnected');
+  }finally{
+    $('upload').disabled=false;
+  }
+}
+$('upload').onclick=()=>$('file').click();
+$('file').onchange=()=>{
+  upload($('file').files);
+  $('file').value='';
+};
+document.ondragover=e=>{e.preventDefault();document.body.classList.add('dragging')};
+document.ondragleave=e=>{if(!e.relatedTarget)document.body.classList.remove('dragging')};
+document.ondrop=e=>{
+  e.preventDefault();
+  document.body.classList.remove('dragging');
+  upload(e.dataTransfer.files);
+};
