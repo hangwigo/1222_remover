@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
 const icons = {
+  eq:'M4 5v6m0 4v4m8-14v2m0 4v8m8-14v9m0 4v1M1 13h6m2-4h6m2 7h6',
   download:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
   folder:'M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z',
   down:'m6 9 6 6 6-6',
@@ -48,6 +49,9 @@ function cover(){
 cover();
 const stems=['vocals','drums','bass','guitar','piano','other'];
 const messages={
+  equalizer:['이퀄라이저','Equalizer'], masterEq:['전체 믹스 EQ','Master EQ'],
+  applyEq:['EQ 적용','Enable EQ'], flat:['기본','Flat'], bassBoost:['저음 강조','Bass boost'],
+  presence:['보컬 강조','Vocal clarity'], bright:['고음 강조','Treble boost'],
   songs:['곡 선택','Select song'], mixer:['트랙 믹서','Track mixer'],
   reset:['초기화','Reset'], export:['믹스 WAV','Mix WAV'],
   audible:['현재 들리는 트랙 합치기','Mix audible tracks'],
@@ -171,6 +175,57 @@ function reset(){
 }
 $('reset').onclick=reset;
 
+const eq=new GraphicEQ();
+const presets=document.querySelectorAll('#presets button');
+const bands=GraphicEQ.frequencies.map((hz,index)=>{
+  const band=document.createElement('label');
+  const frequency=hz>=1000 ? hz/1000+'k' : hz;
+  band.innerHTML=`<output></output>
+    <input type="range" min="-12" max="12" step="1" value="0" aria-label="${hz} Hz">
+    <span>${frequency} Hz</span>`;
+  const slider=band.querySelector('input');
+  slider.oninput=()=>{
+    eq.gains[index]=Number(slider.value);
+    updateEq();
+  };
+  $('bands').append(band);
+  return {slider,readout:band.querySelector('output')};
+});
+function updateEq(){
+  eq.update();
+  $('eqEnabled').setAttribute('aria-checked',eq.enabled);
+  $('eqOpen').classList.toggle('active',eq.levels.some(Boolean));
+  $('bands').classList.toggle('bypassed',!eq.enabled);
+  bands.forEach(({slider,readout},i)=>{
+    const gain=eq.gains[i];
+    slider.value=gain;
+    readout.textContent=(gain>0?'+':'')+gain+' dB';
+    slider.setAttribute('aria-valuetext',readout.textContent);
+    slider.style.setProperty('--level',(gain+12)/24*100+'%');
+  });
+  presets.forEach(button=>{
+    const values=GraphicEQ.presets[button.dataset.key];
+    button.setAttribute('aria-pressed',values.every((v,i)=>v===eq.gains[i]));
+  });
+}
+function choosePreset(name){
+  eq.gains=[...GraphicEQ.presets[name]];
+  eq.enabled=true;
+  updateEq();
+}
+presets.forEach(button=>button.onclick=()=>choosePreset(button.dataset.key));
+$('eqReset').onclick=()=>choosePreset('flat');
+$('eqEnabled').onclick=()=>{
+  eq.enabled=!eq.enabled;
+  updateEq();
+};
+$('eqOpen').onclick=()=>{
+  const panel=$('eqPanel');
+  panel.hidden=!panel.hidden;
+  $('eqOpen').setAttribute('aria-expanded',!panel.hidden);
+};
+updateEq();
+
 let library=[], song, waves, ctx, master, buffers, loading, version=0;
 let sources=[],position=0,started=0,playing=false;
 const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
@@ -220,6 +275,7 @@ async function saveWav(kind){
       return;
     }
     path+='mix.wav?levels='+levels.join(',');
+    if(eq.levels.some(Boolean))path+='&eq='+eq.levels.join(',');
   }else{
     path+=kind+'.wav';
   }
@@ -311,7 +367,8 @@ async function play(){
   try{
     if(!ctx){
       ctx=new AudioContext({sampleRate:song.rate});
-      master=ctx.createGain();master.connect(ctx.destination);
+      master=ctx.createGain();
+      eq.connect(master,ctx.destination);
       tracks.forEach(t=>{t.gain=ctx.createGain();t.gain.connect(master)});
       update();volume();
     }
