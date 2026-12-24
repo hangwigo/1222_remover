@@ -1,4 +1,10 @@
 *{box-sizing:border-box}
+[hidden]{display:none!important}
+.importBar{display:flex;align-items:center;gap:14px;margin-top:20px;color:#a3a6af;font-size:13px;flex-wrap:wrap}
+#upload{background:var(--green);color:#161916;font-weight:bold;border-radius:9px;padding:10px 15px}
+#remote{margin-left:auto;text-decoration:underline}
+#uploadStatus:not(:empty){margin-top:12px;color:var(--green);overflow-wrap:anywhere}
+body.dragging main{outline:2px dashed var(--green);outline-offset:6px}
 :root{color-scheme:dark;--green:#c1f66c;--edge:#303237;--side:344px}
 body{background:#101113;color:#f4f5f6;margin:0;font:14px Arial,"Malgun Gothic",sans-serif}
 nav,main{width:min(1180px,92%);margin:auto}
