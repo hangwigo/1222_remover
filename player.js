@@ -52,6 +52,7 @@ const stems=['vocals','drums','bass','guitar','piano','other'];
 const messages={
   accessKey:['개인 인증키','Personal access key'], login:['로그인','Sign in'], logout:['로그아웃','Sign out'],
   wrongKey:['인증키를 확인해 주세요.','Check your access key.'],
+  loginLimit:['로그인 시도가 많습니다. 5분 후 다시 시도하세요.','Too many attempts. Try again in 5 minutes.'],
   loginFailed:['서버 연결을 확인하세요.','Check your server connection.'],
   upload:['음원 업로드','Upload song'], limits:['MP3 · WAV · 최대 90 MB / 10분','MP3 · WAV · Up to 90 MB / 10 min'],
   remote:['원격 연결','Remote access'],
@@ -486,6 +487,7 @@ $('loginForm').onsubmit=async e=>{
   try{
     const response=await fetch('/login',{method:'POST',body:key,redirect:'error'});
     if(response.ok)location.reload();
+    else if(response.status===429)message('loginError','loginLimit');
     else message('loginError',response.status===401?'wrongKey':'loginFailed');
   }catch{message('loginError','loginFailed')}
   finally{$('login').disabled=false}
