@@ -3,6 +3,13 @@
 .importBar{display:flex;align-items:center;gap:14px;margin-top:20px;color:#a3a6af;font-size:13px;flex-wrap:wrap}
 #upload{background:var(--green);color:#161916;font-weight:bold;border-radius:9px;padding:10px 15px}
 #remote{margin-left:auto;text-decoration:underline}
+#connection{width:min(92%,520px);margin:10vh auto;padding:clamp(18px,4vw,32px);background:#191b1e;border:1px solid #303237;border-radius:16px}
+#connection p{color:#c4c7cc;line-height:1.6;word-break:keep-all}
+#addressForm{display:flex;flex-wrap:wrap;gap:10px}
+#address{flex:1 1 220px;min-width:0;height:44px;margin:0;padding:10px;color:white;background:#101113;border:1px solid #555;border-radius:8px;cursor:text}
+#addressForm button{flex:auto;padding:12px;background:var(--green);color:#121510;font-weight:bold;border-radius:8px}
+#connection #connectionError{color:#ffac98}
+#localConnect{font-size:13px;line-height:1.6;color:#c4c7cc;text-decoration:underline}
 #logout{margin-left:auto;color:var(--green)}
 #access{width:min(90vw,360px);padding:28px;border:1px solid var(--edge);border-radius:16px;background:#191b1e;color:white}
 #access::backdrop{background:#0d0f12ed}

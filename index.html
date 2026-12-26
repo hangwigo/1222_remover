@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LayerTune · 트랙 믹서</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=key1">
+<link rel="stylesheet" href="./style.css?v=connect1">
 <header><nav>
 <strong><svg viewBox="0 0 40 36"><path d="M3 15v7 M11 8v20 M19 3v30 M27 11v14 M35 15v6" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg>LayerTune</strong>
 <div id="language" role="group" aria-label="언어">
@@ -22,6 +22,16 @@
     <button id="login" data-key="login">로그인</button>
   </form>
 </dialog>
+<section id="connection" hidden>
+  <h2 data-key="remote">원격 연결</h2>
+  <p id="addressHint" data-key="address"></p>
+  <form id="addressForm">
+    <input id="address" type="url" autocomplete="off" placeholder="https://….trycloudflare.com" aria-labelledby="addressHint" required>
+    <button data-key="join">연결하기</button>
+  </form>
+  <p id="connectionError" role="alert"></p>
+  <button id="localConnect" data-key="localConnect">이 컴퓨터에서 서버를 실행 중이라면 로컬 연결</button>
+</section>
 <main>
 <div class="importBar">
   <button id="upload"><i data-icon="upload"></i><span data-key="upload">음원 업로드</span></button>
@@ -81,5 +91,5 @@
 <div id="status" role="status"></div>
 </main>
 <script src="./equalizer.js?v=eq1"></script>
-<script src="./player.js?v=key2"></script>
+<script src="./player.js?v=connect1"></script>
 </html>

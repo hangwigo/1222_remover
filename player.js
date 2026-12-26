@@ -56,7 +56,9 @@ const messages={
   loginFailed:['서버 연결을 확인하세요.','Check your server connection.'],
   upload:['음원 업로드','Upload song'], limits:['MP3 · WAV · 최대 90 MB / 10분','MP3 · WAV · Up to 90 MB / 10 min'],
   remote:['원격 연결','Remote access'],
-  address:['내 PC에서 발급한 trycloudflare.com 주소를 입력하세요.','Enter the trycloudflare.com URL from your PC.'],
+  address:['서버 PC에서 remote.cmd로 발급한 최신 주소를 붙여 넣으세요. 다음 화면에서 인증키를 입력합니다.','Paste the latest URL from remote.cmd on your server PC. Enter your key on the next screen.'],
+  join:['연결하기','Connect'],
+  localConnect:['이 컴퓨터에서 서버를 실행 중이라면 로컬 연결','Connect locally if the server runs on this computer'],
   badAddress:['올바른 HTTPS 터널 주소를 입력하세요.','Enter a valid HTTPS tunnel URL.'],
   uploading:['{} 전송 중…','Uploading {}…'], splitting:['{} · 6트랙 분리 중…','Separating {} into six tracks…'],
   finished:['{} · 분리 완료','{} · Separation complete'],
@@ -136,7 +138,7 @@ function translate(){
     label(t.slider,'gain',name);
     label(t.row.querySelector('.download'),'download',name);
   });
-  for(const id of ['title','status','notice','uploadStatus','loginError']){
+  for(const id of ['title','status','notice','uploadStatus','loginError','connectionError']){
     const {message:key,value}=$(id).dataset;
     if(key)message(id,key,value);
   }
@@ -265,11 +267,18 @@ const onPages=location.hostname==='hangwigo.github.io';
 const isRemote=location.hostname.endsWith('.trycloudflare.com');
 const server=onPages?'http://127.0.0.1:7860':location.origin;
 $('remote').hidden=!onPages;
-$('remote').onclick=()=>{
-  const address=prompt(text('address'))?.trim();
-  if(!address)return;
+function showConnection(visible){
+  $('connection').hidden=!visible;
+  document.querySelector('main').hidden=visible;
+  document.querySelector('.library').hidden=visible;
+  if(visible)stop();
+}
+$('remote').onclick=()=>showConnection(true);
+$('addressForm').onsubmit=e=>{
+  e.preventDefault();
+  const address=$('address').value.trim();
   if(/^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/?$/i.test(address))location.assign(address);
-  else message('uploadStatus','badAddress');
+  else message('connectionError','badAddress');
 };
 async function request(path){
   const response=await fetch(server+path,{credentials:'same-origin'});
@@ -499,13 +508,27 @@ $('logout').onclick=async()=>{
     location.reload();
   }catch{message('uploadStatus','loginFailed')}
 };
-openMixer().catch(()=>{
+$('localConnect').onclick=async()=>{
+  $('localConnect').disabled=true;
+  message('connectionError','loading');
+  try{
+    if(!library.length)await openMixer();
+    message('connectionError','');
+    showConnection(false);
+  }catch{
+    message('connectionError','connect');
+  }finally{
+    $('localConnect').disabled=false;
+  }
+};
+if(onPages)showConnection(true);
+else openMixer().catch(()=>{
   message('title','offline');
-  message('status',onPages?'disconnected':'connect');
+  message('status',isRemote?'loginFailed':'connect');
 });
 
 async function upload(files){
-  if($('upload').disabled||!files.length)return;
+  if(!$('connection').hidden||$('upload').disabled||!files.length)return;
   const file=files[0];
   if(files.length!==1||!file.size||file.size>90000000||file.name.length>100||!/\.(mp3|wav)$/i.test(file.name)){
     message('uploadStatus','invalid');
